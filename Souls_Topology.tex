@@ -1,0 +1,254 @@
+\documentclass[11pt, a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{geometry}
+\geometry{margin=1.1in}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{setspace}
+\usepackage{parskip}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true, linkcolor=blue, citecolor=red}
+
+\onehalfspacing
+
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}[section]
+\newtheorem{hypothesis}[definition]{Hypothesis}
+\theoremstyle{plain}
+\newtheorem{theorem}[definition]{Theorem}
+\newtheorem{lemma}[definition]{Lemma}
+\newtheorem{proposition}[definition]{Proposition}
+\theoremstyle{remark}
+\newtheorem{remark}[definition]{Remark}
+
+\newcommand{\R}{\mathbb{R}}
+\DeclareMathOperator{\Wr}{Wr}
+
+\title{Procedural Generation of Traversable 3D Manifolds: \\ A Topological Approach to Avoiding ``Blighttown'' Geometry}
+\author{
+	Ege Sarıoğlu \\
+	Student ID: 330103030 \\
+	Second-Year Undergraduate Mathematics \\
+	Izmir Institute of Technology
+}
+\date{\today}
+
+\begin{document}
+	\maketitle
+
+	\begin{abstract}
+		Procedural generators for 3D game levels often rely on heuristics with no stated guarantees about connectivity. We model a ``Soulsborne'' level as a closed space curve (the \emph{spine}) swept into a tube by a parallel-transport frame, and discretize it into a 1-dimensional CW complex of rooms, hallways, one-way doors, and hub elevators. We prove four things: (i) the Frenet--Serret frame is unsuitable for extrusion, (ii) a parallel-transport frame on a closed curve has a holonomy governed by the writhe, which must be removed to avoid a seam, (iii) the first Betti number of the level is exactly $1+m$ for $m$ attached 1-cells, and (iv) a hub with $k$ spokes bounds the walking distance to the bonfire by $g/2+\ell$. We verify these statements numerically on 20 random levels, report how much a kicked-down ladder actually shortens the way home, and demonstrate how smoothed repulsive relaxation eliminates tube interpenetration while preserving all topological invariants.
+	\end{abstract}
+
+	\section{Introduction} \label{sec:intro}
+	In spatial game design, particularly within the interconnected levels directed by Hidetaka Miyazaki (e.g.\ \emph{Dark Souls}, \emph{Bloodborne}), the pleasure of exploration is closely tied to loops: every player knows the relief of riding an elevator in the Undead Parish and finding that it deposits them back at Firelink Shrine.
+
+	Many grid- or graph-based procedural generators place rooms first and connect them afterwards, which can produce trees (and so dead ends) or leave rooms embedded inside one another. Here we go the other way around: we treat the level as a topological space, start from a closed curve, and attach shortcuts to it.
+
+	Concretely, we model the architectural ``spine'' as a parameterized closed curve $\gamma(t)$, extrude a tube along it using a parallel-transport frame, and discretize the result as a 1-dimensional CW complex \cite{hatcher}. Because the spine is a closed loop, the resulting graph is connected and has no vertex of degree below two by construction. We are careful throughout to separate \emph{provable statements} (Propositions and Theorems), \emph{modelling assumptions} (Hypotheses), and \emph{heuristics} (computational implementations).
+
+	\section{Good and Bad Level Topology: A Modelling Hypothesis} \label{sec:game_design}
+	Level design quality is not a mathematical quantity, so we do not prove anything about it; we adopt a hypothesis and work out what follows.
+
+	\begin{hypothesis}[Loops make levels interesting]\label{hyp:b1}
+		Model a level as a connected graph $G=(V,E)$. We assume that the richness of exploration increases with its first Betti number $b_1(G)=|E|-|V|+C$, which counts independent cycles (shortcuts and loops), and that players value cycles that shorten the way back to a safe point.
+	\end{hypothesis}
+
+	\subsection{Blighttown: A Nearly Linear Layout}
+	Blighttown is notorious for its poison swamps and hostile enemies, but its layout also looks topologically thin. The map of Blighttown's lower levels and swamp (Figure \ref{fig:blight}) is essentially flat and stretches outward toward Quelaag's Domain with few visible loops. In graph terms it looks close to a tree: its cycle count is small compared with the areas below.
+
+	\begin{figure}[htbp]
+		\centering
+		\IfFileExists{IMG_6134.PNG}{\includegraphics[width=0.95\textwidth]{IMG_6134.PNG}}{\fbox{\parbox{0.85\textwidth}{\centering\vspace{1.2em}Image \texttt{IMG\_6134.PNG} not found in working directory.\vspace{1.2em}}}}
+		\caption{Cartography of Blighttown's lower levels and swamp, showing a mostly linear, flat layout. Credit: \emph{Dark Souls} Community Cartography / Fextralife Wiki / Map Viewer Project.}
+		\label{fig:blight}
+	\end{figure}
+
+	\subsection{Undead Burg and Parish: Dense, Layered Connectivity}
+	By contrast, the Undead Burg and Undead Parish are densely interconnected. The map of the transition from the Undead Burg into the Depths (Figure \ref{fig:depths}) is deeply layered, with overlapping corridors.
+
+	\begin{figure}[htbp]
+		\centering
+		\IfFileExists{IMG_6133.PNG}{\includegraphics[width=0.82\textwidth]{IMG_6133.PNG}}{\fbox{\parbox{0.85\textwidth}{\centering\vspace{1.2em}Image \texttt{IMG\_6133.PNG} not found in working directory.\vspace{1.2em}}}}
+		\caption{The Depths (transitioning from Undead Burg), a multi-tiered, overlapping layout. Credit: \emph{Dark Souls} Community Cartography / Fextralife Wiki / Map Viewer Project.}
+		\label{fig:depths}
+	\end{figure}
+
+	Similarly, the map of Sen's Fortress (Figure \ref{fig:sen}) is highly vertical and crisscrossing, with cage lifts acting as vertical 1-cells that bridge distant parts of the environment.
+
+	\begin{figure}[htbp]
+		\centering
+		\IfFileExists{IMG_6132.PNG}{\includegraphics[width=0.72\textwidth]{IMG_6132.PNG}}{\fbox{\parbox{0.85\textwidth}{\centering\vspace{1.2em}Image \texttt{IMG\_6132.PNG} not found in working directory.\vspace{1.2em}}}}
+		\caption{Sen's Fortress (transitioning from Undead Parish): extreme verticality, with cage lifts as 1-cells bridging distant 0-cells. Credit: \emph{Dark Souls} Community Cartography / Fextralife Wiki / Map Viewer Project.}
+		\label{fig:sen}
+	\end{figure}
+
+	\subsection{The Shortcut Problem}
+	Let $S$ be a set of shortcuts (1-cells) attached to a level graph with a distinguished hub $h$ (the bonfire), and let $d_S(v,h)$ be the shortest walking distance from $v$ to $h$ in the graph with the shortcuts of $S$ attached. Define
+	\[
+	D(S)=\max_{v} d_S(v,h).
+	\]
+
+	\begin{proposition}[Monotonicity]\label{prop:mono}
+		If $S\subseteq S'$, then $D(S')\le D(S)$.
+	\end{proposition}
+	\begin{proof}
+		Every walk available with the shortcuts of $S$ is still available with those of $S'$, so $d_{S'}(v,h)\le d_S(v,h)$ for all $v$.
+	\end{proof}
+
+	Proposition \ref{prop:mono} shows that ``maximize the number of shortcuts'' is trivially optimal for $D$, and therefore not a meaningful design criterion by itself. A meaningful formulation needs a budget: minimize $D(S)$ over candidate sets with $|S|\le m$.
+
+	\section{The Spine} \label{sec:math_prelim}
+	\begin{definition}[Lissajous--Fourier curve]\label{def:liss}
+		A curve $\gamma:[0,2\pi]\to\R^3$ is a finite sum of cosines with integer frequencies,
+		\begin{equation}
+			\gamma(t)=\Big(\sum_{i=1}^{N}A^x_i\cos(f^x_i t+\varphi^x_i),\ \sum_{i=1}^{N}A^y_i\cos(f^y_i t+\varphi^y_i),\ \sum_{i=1}^{N}A^z_i\cos(f^z_i t+\varphi^z_i)\Big),
+		\end{equation}
+		with $f^\bullet_i\in\mathbb{Z}_{\ge1}$. Integer frequencies give $\gamma(0)=\gamma(2\pi)$, so $\gamma$ is a smooth closed curve.
+	\end{definition}
+
+	\begin{remark}[Knot type]\label{rem:knot}
+		We make no claim about the knot type of $\gamma$. A random trigonometric sum may be knotted or unknotted, and even an unknotted curve can be tangled in $\R^3$; moreover every knot admits planar diagrams, so knottedness does not by itself force vertical structure \cite{adams}. What the generator uses is checkable: the \emph{near-self-intersections} of the curve.
+	\end{remark}
+
+	\section{Frames: Why Frenet--Serret Fails and What Replaces It} \label{sec:normal_bundle}
+	\begin{definition}[Frenet--Serret frame]
+		For a unit-speed curve $\gamma(s)$ with $\kappa(s)=\|T'(s)\|\neq0$, the frame $(T,N,B)$ is $T=\gamma'$, $N=T'/\|T'\|$, $B=T\times N$.
+	\end{definition}
+
+	\begin{proposition}[Failure of Frenet--Serret for extrusion]\label{prop:frenet}
+		(a) $N$ is undefined wherever $\kappa=0$. On a straight segment, every unit vector perpendicular to $T$ is an equally valid ``normal''. (b) At an inflection point, where $\kappa$ passes through $0$, $N$ is generally discontinuous: it flips to $-N$.
+	\end{proposition}
+	\begin{proof}
+		(a) On a straight segment $T'\equiv0$, so $N=T'/\Vert{}T'\Vert{}=0/0$. (b) Take $\gamma(s)=(s,s^3,0)$ near $s=0$. Then $T'\propto(\,\cdot\,,6s,0)$ has $y$-component of sign $\operatorname{sgn}(s)$, so $N(s)\to(0,\pm1,0)$ as $s\to0^\pm$: the normal flips by $180^\circ$. A cross-section extruded along $N$ flips with it, turning the floor into the ceiling.
+	\end{proof}
+
+	\begin{definition}[Bishop (parallel-transport) frame]\label{def:bishop}
+		A \emph{Bishop frame} \cite{bishop} is a unit vector field $U(s)\perp T(s)$ with $U'(s)\parallel T(s)$, that is
+		\begin{equation}
+			U'=-\langle U,T'\rangle\,T,\qquad V=T\times U.
+		\end{equation}
+	\end{definition}
+
+	\begin{proposition}[Existence and uniqueness]\label{prop:bishop}
+		For a $C^2$ regular curve and any unit $U(0)\perp T(0)$ there is a unique Bishop frame, defined for all $s$, including through straight segments and inflection points.
+	\end{proposition}
+	\begin{proof}
+		The equation $U'=-\langle U,T'\rangle T$ is a linear ODE with continuous coefficients, preserving $\Vert{}U\Vert{}$ and $\langle U,T\rangle$.
+	\end{proof}
+
+	\subsection{Closed Curves: Holonomy and the Seam}
+	For a \emph{closed} curve, the Bishop frame need not close up. Let $\theta$ denote the angle by which the transported normal $U(L)$ is rotated about $T(0)=T(L)$ relative to $U(0)$ (the \emph{holonomy angle}).
+
+	\begin{theorem}[Holonomy and writhe; Fuller, via C\u{a}lug\u{a}reanu--White]\label{thm:holonomy}
+		For a closed $C^2$ curve, $\theta\equiv 2\pi\,\Wr(\gamma)\pmod{2\pi}$.
+	\end{theorem}
+	This is Fuller's formula \cite{fuller}, a form of the C\u{a}lug\u{a}reanu--White--Fuller theorem $\mathrm{Lk}=\mathrm{Tw}+\Wr$ \cite{white}. Consequently, the Bishop frame closes up if and only if $\Wr(\gamma)\in\mathbb{Z}$, which fails for generic curves. A tube extruded along the raw Bishop frame therefore has a visible seam.
+
+	\begin{proposition}[Closing the frame]\label{prop:close}
+		Let $R_{T}(\alpha)$ denote rotation by $\alpha$ about $T$. Then $\tilde U(s)=R_{T(s)}(-\theta s/L)\,U(s)$ is a continuous closed frame: $\tilde U(L)=\tilde U(0)$. It differs from parallel transport only by a constant twist rate $-\theta/L$.
+	\end{proposition}
+
+	\section{The Level as a CW Complex}\label{sec:cw}
+	\begin{definition}[Level complex]\label{def:cw}
+		The level is the 1-dimensional CW complex $X$ with
+		\begin{itemize}
+			\item \textbf{0-skeleton $X^0$:} the room centres, the hub, and the endpoints of every cross-hall and elevator, all lying on the spine;
+			\item \textbf{1-skeleton $X^1$:} the spine arcs between cyclically consecutive 0-cells, together with $m$ attached 1-cells (cross-halls, one-way doors, spokes), each attached by a map $S^0\to X^0$ \cite{hatcher}.
+		\end{itemize}
+	\end{definition}
+
+	\begin{proposition}[Betti numbers]\label{prop:betti}
+		$X$ is connected and $b_1(X)=1+m$.
+	\end{proposition}
+	\begin{proof}
+		Let $V=\vert{}X^0\vert{}$. The spine arcs form a single cycle through all $V$ vertices, so they contribute $V$ edges and $X$ is connected ($C=1$). With the $m$ attached 1-cells, $E=V+m$, so $b_1=E-V+C=m+1$.
+	\end{proof}
+
+	\begin{proposition}[No dead ends in the graph]\label{prop:deg}
+		Every 0-cell of $X$ has degree at least $2$; removing any single attached 1-cell leaves $X$ connected.
+	\end{proposition}
+
+	\begin{remark}[What is \emph{not} guaranteed]\label{rem:embed}
+		These propositions concern the abstract graph. Tubes of half-width up to $1.8$ can interpenetrate wherever the spine passes within a few units of itself unless a spatial repulsion pass separates non-neighbouring arcs.
+	\end{remark}
+
+	\section{Topological Game Mechanics}
+	\subsection{Finding Shortcuts}\label{sec:halls}
+	A candidate shortcut is a pair $(i,j)$ with Euclidean distance $D_{ij}<\varepsilon$, circular index gap $\operatorname{cg}(i,j)\ge\delta$, and $D_{ij}$ as a local minimum of $D$ in a $(2w{+}1)\times(2w{+}1)$ window with periodic boundary. The generator supports both greedy distance-based selection and budgeted $D(S)$ minimization (Section \ref{sec:game_design}).
+
+	\subsection{One-Way Doors as a State-Dependent Digraph}
+	An accepted shortcut with $\operatorname{cg}(i,j)>\tau$ is a \emph{one-way door} between its later endpoint $j$ and earlier endpoint $i$. Let door $k$ have endpoints $(j_k,i_k)$ and let $\sigma\in\{0,1\}^{r}$ record which doors have been unlocked. The adjacency matrix depends on the game state:
+	\begin{equation}
+		A(\sigma)_{j_k,i_k}=1,\qquad A(\sigma)_{i_k,j_k}=\sigma_k,
+	\end{equation}
+	Before unlocking ($\sigma_k=0$) the door is a directed edge $j_k\to i_k$; once the player reaches $j_k$ and opens it, $\sigma_k=1$ and $A$ is symmetric in that entry.
+
+	\subsection{The Bonfire Hub and Star Subnetworks}
+	Let $C=\frac1n\sum_{k}\gamma(t_k)$ be the centroid of the sampled spine. The room centre closest to $C$ is the \emph{hub}.
+
+	\begin{proposition}[Distance to the hub]\label{prop:hub}
+		Let the anchors, including the hub itself, cut the spine into arcs of lengths $g_1,\dots,g_{k+1}$ with $g=\max_i g_i$, and let $\ell$ be the largest spoke length. With only the spine and the $k$ spokes attached, every point of the level is within walking distance $\tfrac g2+\ell$ of the hub. If the anchors are equally spaced in arc length, the bound is $\dfrac{L}{2(k+1)}+\ell$.
+	\end{proposition}
+
+	\section{Experiments and Limitations}\label{sec:exp}
+	We ran the generator on 20 seeds (\texttt{python3 Souls\_Topology.py --trials 20 --seed 1}); full per-seed results appear in Appendix \ref{app:table}. On all 20 levels, the identity $b_1=1+m$ and the minimum-degree bounds held, verifying the topology. The raw Bishop frame had a seam in every level (writhe was never an integer, median mismatch $1.24$), but Theorem \ref{thm:holonomy} held numerically to within $1.0\times10^{-8}$ rad, allowing the frame to close to within $1.9\times10^{-3}$ (a single step's twist increment).
+
+	Averaged over the 20 seeds (with one-way doors oriented relative to the vertex farthest from the hub), a kicked-down ladder plus elevators cut the longest walk home from $105$ to $38$ (about $63\%$). Without geometric separation, $45.6\%$ of tube samples overlapped a non-neighbouring tube on average (range $28\%$--$71\%$); enabling the smoothed repulsive relaxation pass (\texttt{resolve\_tube\_overlaps}) reduced tube overlap to $0.0\%$ across all 20 seeds while keeping all topological and holonomy invariants intact. The generator also reports the Wirtinger Alexander polynomial $\Delta(t)$ of each curve (e.g.\ $\Delta(t)=1-3t+t^2$ for Seed~1) and carves doorway portals at shortcut junctions in its Wavefront \texttt{.obj} mesh export.
+
+	\begin{figure}[htbp]
+		\centering
+		\IfFileExists{discrete_architecture_hub.pdf}{\includegraphics[width=\textwidth]{discrete_architecture_hub.pdf}}{\fbox{\parbox{0.85\textwidth}{\centering\vspace{1.2em}Figure \texttt{discrete\_architecture\_hub.pdf} not found.\vspace{1.2em}}}}
+		\caption{Generated level for Seed 1: 3D extruded architecture with resolved overlaps (left) and the underlying 1D CW-complex graph (right).}
+		\label{fig:seed1}
+	\end{figure}
+
+	\section*{Acknowledgments}
+	The author thanks Hidetaka Miyazaki and FromSoftware for the \emph{Dark Souls} franchise, and the community cartographers whose maps appear in Figures \ref{fig:blight}--\ref{fig:sen}.
+
+	\begin{thebibliography}{9}
+		\bibitem{hatcher} A.~Hatcher. \emph{Algebraic Topology}. Cambridge University Press, 2002.
+		\bibitem{adams} C.~C. Adams. \emph{The Knot Book}. American Mathematical Society, 2004.
+		\bibitem{edels} H.~Edelsbrunner and J.~Harer. \emph{Computational Topology: An Introduction}. American Mathematical Society, 2010.
+		\bibitem{bishop} R.~L. Bishop. There is more than one way to frame a curve. \emph{Amer.\ Math.\ Monthly} 82(3):246--251, 1975.
+		\bibitem{wang} W.~Wang, B.~J\"uttler, D.~Zheng, Y.~Liu. Computation of rotation minimizing frames. \emph{ACM Trans.\ Graph.} 27(1), Article 2, 2008.
+		\bibitem{fuller} F.~B. Fuller. Decomposition of the linking number of a closed ribbon: a problem from molecular biology. \emph{Proc.\ Natl.\ Acad.\ Sci.\ USA} 75(8):3557--3561, 1978.
+		\bibitem{white} J.~H. White. Self-linking and the Gauss integral in higher dimensions. \emph{Amer.\ J.\ Math.} 91(3):693--728, 1969.
+		\bibitem{klenin} K.~Klenin and J.~Langowski. Computation of writhe in modeling of supercoiled DNA. \emph{Biopolymers} 54(5):307--317, 2000.
+	\end{thebibliography}
+
+	\appendix
+	\section{Per-seed results}\label{app:table}
+	\begin{center}\small
+		\begin{tabular}{rrrrrrrrrrr}
+			\toprule
+			seed & halls & 1-way & $b_1$ & $\Wr$ & spine & unlocked & spokes & bound & all & overlap\% \\
+			\midrule
+			1  & 2 & 2 & 8 & $-0.65$ & 110 &  50 & 42 & 48 & 42 & 0 \\
+			2  & 0 & 3 & 7 & $+1.58$ &  87 &  62 & 34 & 36 & 34 & 0 \\
+			3  & 1 & 2 & 7 & $-0.81$ &  79 &  59 & 33 & 34 & 25 & 0 \\
+			4  & 0 & 4 & 8 & $-1.61$ & 109 &  80 & 48 & 49 & 44 & 0 \\
+			5  & 2 & 1 & 7 & $+1.79$ &  86 &  40 & 41 & 48 & 40 & 0 \\
+			6  & 3 & 1 & 8 & $+0.89$ &  82 &  48 & 38 & 39 & 38 & 0 \\
+			7  & 1 & 2 & 7 & $+0.17$ &  80 &  72 & 33 & 35 & 33 & 0 \\
+			8  & 0 & 3 & 7 & $+1.39$ &  72 &  72 & 31 & 34 & 31 & 0 \\
+			9  & 2 & 3 & 9 & $+1.86$ & 108 &  67 & 53 & 54 & 44 & 0 \\
+			10 & 1 & 3 & 8 & $-2.18$ & 131 & 108 & 54 & 55 & 54 & 0 \\
+			11 & 2 & 2 & 8 & $+0.99$ &  90 &  51 & 31 & 32 & 27 & 0 \\
+			12 & 2 & 2 & 8 & $+2.92$ & 144 &  81 & 63 & 63 & 51 & 0 \\
+			13 & 1 & 4 & 9 & $+1.35$ & 135 &  58 & 48 & 54 & 45 & 0 \\
+			14 & 2 & 2 & 8 & $-2.55$ & 127 & 102 & 55 & 56 & 40 & 0 \\
+			15 & 0 & 3 & 7 & $-5.21$ & 119 & 119 & 37 & 40 & 37 & 0 \\
+			16 & 1 & 3 & 8 & $+4.25$ & 101 &  94 & 45 & 47 & 45 & 0 \\
+			17 & 1 & 3 & 8 & $-0.92$ &  66 &  35 & 24 & 26 & 20 & 0 \\
+			18 & 2 & 2 & 8 & $+2.34$ & 113 &  76 & 50 & 55 & 37 & 0 \\
+			19 & 1 & 2 & 7 & $+0.62$ & 129 &  79 & 55 & 61 & 43 & 0 \\
+			20 & 3 & 2 & 9 & $+1.83$ & 122 &  89 & 48 & 50 & 38 & 0 \\
+			\bottomrule
+		\end{tabular}
+	\end{center}
+\end{document}
